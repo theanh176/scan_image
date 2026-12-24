@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import type { Detection } from "../types";
+import { toCsv } from "./csv";
+import { countByName, iou, nms } from "./detections";
+import { parseLabels } from "./labels";
+import { addFrame, emptyReport, reportRows } from "./report";
+
+const det = (key: string, score = 0.9, bbox: Detection["bbox"] = [0, 0, 10, 10]): Detection => ({ key, name: key, score, bbox });
+
+describe("detections", () => {
+  it("tính độ chồng lấn", () => {
+    expect(iou(det("a"), det("a"))).toBe(1);
+    expect(iou(det("a"), det("a", 1, [20, 20, 5, 5]))).toBe(0);
+    expect(iou(det("a"), det("a", 1, [5, 0, 10, 10]))).toBeCloseTo(1 / 3);
+  });
+  it("NMS giữ khung điểm cao và phân biệt cùng loại, khác loại", () => {
+    const half: Detection["bbox"] = [0, 0, 10, 6]; // chồng 60%
+    expect(nms([det("cốc", 0.5, half), det("cốc", 0.9)], 0.4, 0.8)).toEqual([det("cốc", 0.9)]);
+    expect(nms([det("ly", 0.5, half), det("cốc", 0.9)], 0.4, 0.8)).toHaveLength(2);
+  });
+  it("đếm theo tên, nhiều nhất đứng trước", () => {
+    expect(countByName([det("a"), det("b"), det("b")]).map((c) => [c.name, c.count])).toEqual([["b", 2], ["a", 1]]);
+  });
+});
+
+describe("report", () => {
+  it("lấy số nhiều nhất trong một khung, không cộng dồn", () => {
+    let r = emptyReport;
+    for (const n of [1, 3, 2]) r = addFrame(r, Array.from({ length: n }, () => det("cốc")));
+    expect(reportRows(r)[0]).toMatchObject({ count: 3, frames: 3, confidence: 90 });
+  });
+  it("bỏ đồ vật xuất hiện dưới 3 khung khi quét", () => {
+    const r = addFrame(addFrame(emptyReport, [det("cốc")]), [det("cốc")]);
+    expect(reportRows(r)).toEqual([]);
+    expect(reportRows(r, 1)).toHaveLength(1);
+    expect(emptyReport.frames).toBe(0);
+  });
+});
+
+describe("csv và nhãn", () => {
+  it("bọc dấu phẩy, dấu nháy và chặn công thức", () => {
+    const row = { count: 1, confidence: 90, frames: 1 };
+    const csv = toCsv([{ ...row, name: 'a,"b"', key: "x" }, { ...row, name: "=1+1", key: "y" }]);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain('1,"a,""b""",x,1,90,1');
+    expect(csv).toContain("2,'=1+1,y");
+  });
+  it("đọc danh sách nhãn, bỏ dòng trống và trùng", () => {
+    expect(parseLabels("pen = Bút\n\ncup\npen = Bút bi")).toEqual([{ en: "pen", vi: "Bút bi" }, { en: "cup", vi: "cup" }]);
+  });
+});
