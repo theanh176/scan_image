@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Detection } from "../types";
 import { toCsv } from "./csv";
+import { downloadWithResume } from "./download";
 import { countByName, iou, nms } from "./detections";
 import { parseLabels } from "./labels";
 import { addFrame, emptyReport, reportRows } from "./report";
@@ -58,5 +59,34 @@ describe("tự kiểm tra GPU", () => {
     expect(isExpected(e, 448, [0.73, 0.4, 0.003], "hot air balloon", box)).toBe(true);
     expect(isExpected(e, 448, [0.5, 0.5, 0.5], "monastery", [20, 20, 30, 30])).toBe(false);
     expect(isExpected(e, 448, [NaN, NaN, NaN], "hot air balloon", box)).toBe(false);
+  });
+});
+
+describe("tải mô hình", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const file = Uint8Array.from({ length: 100 }, (_, i) => i);
+
+  it("kết nối đứng hoặc đứt giữa chừng thì tải tiếp từ chỗ dở", async () => {
+    const ranges: (string | undefined)[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: { signal: AbortSignal; headers: { Range?: string } }) => {
+      const from = Number(init.headers.Range?.match(/\d+/)?.[0] ?? 0);
+      const attempt = ranges.push(init.headers.Range);
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(file.slice(from, attempt < 3 ? from + 30 : 100));
+          if (attempt === 1) init.signal.addEventListener("abort", () => c.error(new Error("abort"))); // đứng im
+          else c.close(); // lần 2: đứt sớm, lần 3: đủ
+        },
+      });
+      return new Response(body, { status: from ? 206 : 200, headers: { "content-length": String(100 - from) } });
+    });
+    const out = await downloadWithResume("/m.onnx", () => {}, 30);
+    expect(out).toEqual(file);
+    expect(ranges).toEqual([undefined, "bytes=30-", "bytes=60-"]);
+  });
+
+  it("file không tồn tại thì báo lỗi ngay", async () => {
+    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    await expect(downloadWithResume("/m.onnx", () => {})).rejects.toThrow("404");
   });
 });

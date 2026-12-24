@@ -2,6 +2,7 @@ import * as ort from "onnxruntime-web/webgpu";
 import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { nms } from "../lib/detections";
+import { downloadModel } from "../lib/download";
 import { COCO_VI } from "../lib/labels";
 import { reportProgress, serve } from "../lib/rpc";
 import { type Expected, isExpected, testPattern } from "../lib/selftest";
@@ -28,13 +29,13 @@ interface Variant {
 const LIVE: Variant = {
   file: "yoloe-26n-448.onnx",
   size: 448,
-  note: "Đang tải mô hình quét (15 MB, chỉ lần đầu)…",
+  note: "Đang tải mô hình quét",
   expected: { score: 0.736, labels: ["hot air balloon"], box: [0.5, 0.346, 0.592, 0.29] },
 };
 const STILL: Variant = {
   file: "yoloe-11s-640.onnx",
   size: 640,
-  note: "Đang tải mô hình phân tích ảnh (46 MB, chỉ lần đầu)…",
+  note: "Đang tải mô hình phân tích ảnh",
   expected: { score: 0.464, labels: ["sundial", "umbrella"], box: [0.501, 0.5, 0.596, 0.595] },
 };
 
@@ -99,8 +100,13 @@ async function loadYoloe(): Promise<Model> {
   async function getSession(v: Variant) {
     const ready = sessions.get(v);
     if (ready) return ready;
-    reportProgress(v.note);
-    const create = () => ort.InferenceSession.create(base + v.file, { executionProviders: [provider] });
+    reportProgress(`${v.note}…`);
+    const mb = (n: number) => Math.round(n / 1e6);
+    const model = await downloadModel(base + v.file, (loaded, total) =>
+      reportProgress(`${v.note} (chỉ lần đầu)… ${mb(loaded)}${total ? "/" + mb(total) : ""} MB`),
+    );
+    reportProgress("Đang khởi động mô hình…");
+    const create = () => ort.InferenceSession.create(model, { executionProviders: [provider] });
     let session: ort.InferenceSession | undefined;
     try {
       session = await create();
