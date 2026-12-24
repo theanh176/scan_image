@@ -4,6 +4,7 @@ import { toCsv } from "./csv";
 import { countByName, iou, nms } from "./detections";
 import { parseLabels } from "./labels";
 import { addFrame, emptyReport, reportRows } from "./report";
+import { isExpected } from "./selftest";
 
 const det = (key: string, score = 0.9, bbox: Detection["bbox"] = [0, 0, 10, 10]): Detection => ({ key, name: key, score, bbox });
 
@@ -47,5 +48,15 @@ describe("csv và nhãn", () => {
   });
   it("đọc danh sách nhãn, bỏ dòng trống và trùng", () => {
     expect(parseLabels("pen = Bút\n\ncup\npen = Bút bi")).toEqual([{ en: "pen", vi: "Bút bi" }, { en: "cup", vi: "cup" }]);
+  });
+});
+
+describe("tự kiểm tra GPU", () => {
+  const e = { score: 0.736, labels: ["hot air balloon"], box: [0.5, 0.35, 0.6, 0.3] };
+  const box = [224, 157, 269, 134];
+  it("chấp nhận kết quả đúng, từ chối kết quả đồng loạt 50%", () => {
+    expect(isExpected(e, 448, [0.73, 0.4, 0.003], "hot air balloon", box)).toBe(true);
+    expect(isExpected(e, 448, [0.5, 0.5, 0.5], "monastery", [20, 20, 30, 30])).toBe(false);
+    expect(isExpected(e, 448, [NaN, NaN, NaN], "hot air balloon", box)).toBe(false);
   });
 });

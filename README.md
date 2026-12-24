@@ -27,6 +27,17 @@ Camera chỉ hoạt động qua HTTPS hoặc `localhost`.
 Ngoài mô hình, trình duyệt còn tải bộ chạy ONNX Runtime (29 MB, nén còn khoảng 7 MB).
 Mỗi mô hình chỉ được tải khi dùng tới.
 
+## Quyền và riêng tư
+
+- Chỉ xin quyền **camera**, và chỉ khi người dùng bấm "Bật camera". Không dùng micro hay vị trí (khai báo trong `vercel.json`).
+- Hình ảnh không được tải lên hay lưu lại ở đâu. Trang chỉ tải mô hình về.
+
+## GPU và CPU
+
+Mô hình chạy bằng GPU (WebGPU) nếu có. Một số GPU điện thoại trả kết quả sai mà không báo lỗi, nên app chạy thử một hình mẫu
+trước (`src/lib/selftest.ts`), sai thì chuyển sang CPU. CPU chạy đa luồng nhờ hai header `Cross-Origin-*` trong `vercel.json`.
+Xuất lại mô hình thì phải cập nhật đáp án mẫu `expected` trong `src/workers/detector.worker.ts`.
+
 ## Cấu trúc
 
 - `src/App.tsx`: trạng thái và các luồng chính
@@ -35,10 +46,10 @@ Mỗi mô hình chỉ được tải khi dùng tới.
 - `src/lib/`: đếm, báo cáo, CSV, vẽ khung
 - `src/workers/`: chạy mô hình ở luồng riêng để giao diện không bị khựng
 - `public/models/`: mô hình YOLOE và nhãn Việt/Anh
-- `tools/`: xuất lại mô hình, sửa tên tiếng Việt trong `labels.py` (cần Python)
+- `tools/`: xuất lại mô hình, sửa tên tiếng Việt trong `labels_vi.txt` rồi chạy `python tools/labels.py` (cần Python)
 
 ## Giấy phép
 
-Dự án phát hành theo **AGPL-3.0**, xem [LICENSE](LICENSE), vì dùng mô hình YOLOE của [Ultralytics](https://github.com/ultralytics/ultralytics) cùng giấy phép này.
+Dự án phát hành theo **AGPL-3.0**, xem [LICENSE](LICENSE), vì dùng mô hình YOLOE của [Ultralytics](https://github.com/ultralytics/ultralytics) cùng giấy phép này. Mô hình và thư viện khác: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Khi deploy trên Vercel từ GitHub, trang web tự hiện link "Mã nguồn" trỏ về repo. Repo phải để public. Nếu deploy nơi khác, đặt biến môi trường `VITE_VERCEL_GIT_REPO_OWNER` và `VITE_VERCEL_GIT_REPO_SLUG` lúc build.

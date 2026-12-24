@@ -1,6 +1,7 @@
-import { pipeline, RawImage, type ZeroShotObjectDetectionPipeline } from "@huggingface/transformers";
+import { env, pipeline, RawImage, type ZeroShotObjectDetectionPipeline } from "@huggingface/transformers";
 import { nms } from "../lib/detections";
 import { reportProgress, serve } from "../lib/rpc";
+import { cpuThreads } from "../lib/threads";
 import type { AiLabel, Detection } from "../types";
 
 // OWL-ViT: tìm đồ vật theo tên bất kỳ. Ghim transformers 3.8.1 vì bản 4.x không mở được mô hình này,
@@ -25,6 +26,7 @@ let detector: ZeroShotObjectDetectionPipeline | null = null;
 async function load() {
   if (detector) return detector;
   reportProgress("Đang tải mô hình AI (chỉ lần đầu)…");
+  env.backends.onnx.wasm!.numThreads = await cpuThreads();
   const files = new Map<string, [number, number]>();
   detector = await createPipeline("zero-shot-object-detection", MODEL, {
     device: "wasm",

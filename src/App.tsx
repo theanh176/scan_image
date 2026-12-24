@@ -268,6 +268,7 @@ export function App() {
         <aside>
           <Results rows={rows} live={counts} summary={summary} onClear={() => { setStill(null); setScan(emptyReport); }} />
           <p className="license">
+            Hình ảnh được xử lý ngay trên máy bạn, không gửi đi đâu.<br />
             Giấy phép AGPL-3.0{SOURCE_URL && <> · <a href={SOURCE_URL} target="_blank" rel="noreferrer">Mã nguồn</a></>}
           </p>
         </aside>

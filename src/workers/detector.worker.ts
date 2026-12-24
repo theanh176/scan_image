@@ -1,11 +1,14 @@
 import * as ort from "onnxruntime-web/webgpu";
+import mjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { nms } from "../lib/detections";
 import { COCO_VI } from "../lib/labels";
 import { reportProgress, serve } from "../lib/rpc";
+import { type Expected, isExpected, testPattern } from "../lib/selftest";
+import { cpuThreads } from "../lib/threads";
 import type { Detection, ModelKey } from "../types";
 
-ort.env.wasm.wasmPaths = { wasm: wasmUrl };
+ort.env.wasm.wasmPaths = { mjs: mjsUrl, wasm: wasmUrl }; // file .mjs riêng để chạy CPU đa luồng
 ort.env.logLevel = "error";
 
 const MIN_SCORE = 0.2; // lọc thô; ngưỡng người dùng chọn được áp ở giao diện
@@ -15,10 +18,27 @@ interface Model {
 }
 
 // ---------- YOLOE (prompt-free) ----------
+interface Variant {
+  file: string;
+  size: number;
+  note: string;
+  expected: Expected;
+}
 // Lọc nhãn không phải đồ vật và lấy 300 kết quả tốt nhất nằm sẵn trong file .onnx, xem tools/export_yoloe.py.
-const LIVE = { file: "yoloe-26n-448.onnx", size: 448, note: "Đang tải mô hình quét (15 MB, chỉ lần đầu)…" };
-const STILL = { file: "yoloe-11s-640.onnx", size: 640, note: "Đang tải mô hình phân tích ảnh (46 MB, chỉ lần đầu)…" };
-type Variant = typeof LIVE;
+const LIVE: Variant = {
+  file: "yoloe-26n-448.onnx",
+  size: 448,
+  note: "Đang tải mô hình quét (15 MB, chỉ lần đầu)…",
+  expected: { score: 0.736, labels: ["hot air balloon"], box: [0.5, 0.346, 0.592, 0.29] },
+};
+const STILL: Variant = {
+  file: "yoloe-11s-640.onnx",
+  size: 640,
+  note: "Đang tải mô hình phân tích ảnh (46 MB, chỉ lần đầu)…",
+  expected: { score: 0.464, labels: ["sundial", "umbrella"], box: [0.501, 0.5, 0.596, 0.595] },
+};
+
+const NOT_OBJECT = "-"; // tên cảnh hoặc khái niệm, đánh dấu trong tools/labels_vi.txt
 
 async function loadYoloe(): Promise<Model> {
   const base = import.meta.env.BASE_URL + "models/";
@@ -26,6 +46,7 @@ async function loadYoloe(): Promise<Model> {
   if (!res.ok) throw new Error("Thiếu file models/yoloe-labels.json");
   const labels: { en: string[]; vi: string[] } = await res.json();
 
+  ort.env.wasm.numThreads = await cpuThreads();
   let provider: "webgpu" | "wasm" = (await navigator.gpu?.requestAdapter().catch(() => null)) ? "webgpu" : "wasm";
   const canvas = new OffscreenCanvas(LIVE.size, LIVE.size);
   const g = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -60,9 +81,19 @@ async function loadYoloe(): Promise<Model> {
       const x2 = Math.min(w, (b[i] + b[2 * m + i] / 2 - dx) / k);
       const y2 = Math.min(h, (b[m + i] + b[3 * m + i] / 2 - dy) / k);
       const key = labels.en[c[i]];
-      if (x2 > x1 && y2 > y1) dets.push({ key, name: labels.vi[c[i]] || key, score: sc[i], bbox: [x1, y1, x2 - x1, y2 - y1] });
+      if (x2 > x1 && y2 > y1 && labels.vi[c[i]] !== NOT_OBJECT) dets.push({ key, name: labels.vi[c[i]] || key, score: sc[i], bbox: [x1, y1, x2 - x1, y2 - y1] });
     }
     return nms(dets, 0.6, 0.6);
+  }
+
+  async function selfTest(session: ort.InferenceSession, v: Variant) {
+    const n = v.size;
+    const out = await session.run({ images: new ort.Tensor("float32", testPattern(n), [1, 3, n, n]) });
+    const scores = out.scores.data as Float32Array;
+    const boxes = out.boxes.data as Float32Array;
+    const label = labels.en[(out.classes.data as Int32Array)[0]];
+    const box = [0, 1, 2, 3].map((i) => boxes[i * scores.length]);
+    if (!isExpected(v.expected, n, scores, label, box)) throw new Error(`GPU tính sai (${label} ${scores[0].toFixed(3)})`);
   }
 
   async function getSession(v: Variant) {
@@ -70,14 +101,16 @@ async function loadYoloe(): Promise<Model> {
     if (ready) return ready;
     reportProgress(v.note);
     const create = () => ort.InferenceSession.create(base + v.file, { executionProviders: [provider] });
-    let session: ort.InferenceSession;
+    let session: ort.InferenceSession | undefined;
     try {
       session = await create();
-      await run(session, v.size, new OffscreenCanvas(64, 64)); // chạy nháp để lộ lỗi GPU ngay từ đầu
+      if (provider === "webgpu") await selfTest(session, v);
     } catch (e) {
       if (provider === "wasm") throw e;
       console.warn("WebGPU lỗi, chuyển sang CPU:", e);
       provider = "wasm";
+      await session?.release().catch(() => {});
+      sessions.clear();
       session = await create();
     }
     sessions.set(v, session);
