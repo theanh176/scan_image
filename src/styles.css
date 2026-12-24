@@ -101,3 +101,6 @@ body.cam .controls button { min-height:48px; }
   .controls { margin-top:8px; }
   aside { max-height:calc(100dvh - 58px); overflow-y:auto; }
 }
+
+.license { margin:12px 4px 0; font-size:12px; opacity:.7; }
+.license a { color:inherit; }

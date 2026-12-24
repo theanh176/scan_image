@@ -17,6 +17,9 @@ interface Still extends StageImage {
 }
 
 const AI_MAX_SIDE = 1024;
+// Vercel tự điền tên repo lúc build. AGPL-3.0 yêu cầu người dùng web lấy được mã nguồn.
+const { VITE_VERCEL_GIT_REPO_OWNER: owner, VITE_VERCEL_GIT_REPO_SLUG: slug } = import.meta.env;
+const SOURCE_URL = owner && slug ? `https://github.com/${owner}/${slug}` : "";
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const nextFrame = () => new Promise(requestAnimationFrame);
 
@@ -264,6 +267,9 @@ export function App() {
 
         <aside>
           <Results rows={rows} live={counts} summary={summary} onClear={() => { setStill(null); setScan(emptyReport); }} />
+          <p className="license">
+            Giấy phép AGPL-3.0{SOURCE_URL && <> · <a href={SOURCE_URL} target="_blank" rel="noreferrer">Mã nguồn</a></>}
+          </p>
         </aside>
       </main>
 

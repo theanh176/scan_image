@@ -39,4 +39,6 @@ Mỗi mô hình chỉ được tải khi dùng tới.
 
 ## Giấy phép
 
-YOLOE của Ultralytics dùng giấy phép **AGPL-3.0**: nếu công bố web app này, bạn phải mở mã nguồn, hoặc mua giấy phép thương mại của Ultralytics.
+Dự án phát hành theo **AGPL-3.0**, xem [LICENSE](LICENSE), vì dùng mô hình YOLOE của [Ultralytics](https://github.com/ultralytics/ultralytics) cùng giấy phép này.
+
+Khi deploy trên Vercel từ GitHub, trang web tự hiện link "Mã nguồn" trỏ về repo. Repo phải để public. Nếu deploy nơi khác, đặt biến môi trường `VITE_VERCEL_GIT_REPO_OWNER` và `VITE_VERCEL_GIT_REPO_SLUG` lúc build.
