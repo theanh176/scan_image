@@ -26,17 +26,17 @@ interface Variant {
   note: string;
   expected: Expected;
 }
-// Lọc nhãn không phải đồ vật và lấy 300 kết quả tốt nhất nằm sẵn trong file .onnx, xem tools/export_yoloe.py.
+// Chọn vị trí có đồ vật, bỏ nhãn không phải đồ vật và xếp hạng nằm sẵn trong file .onnx, xem tools/export_yoloe.py.
 const LIVE: Variant = {
-  file: "yoloe-26n-448.onnx",
-  bytes: 14_976_488,
+  file: "yoloe-26n-448-fast.onnx",
+  bytes: 13_075_945,
   size: 448,
   note: "Đang tải mô hình quét",
   expected: { score: 0.736, labels: ["hot air balloon"], box: [0.5, 0.346, 0.592, 0.29] },
 };
 const STILL: Variant = {
-  file: "yoloe-11s-640.onnx",
-  bytes: 46_294_579,
+  file: "yoloe-11s-640-fast.onnx",
+  bytes: 42_871_917,
   size: 640,
   note: "Đang tải mô hình phân tích ảnh",
   expected: { score: 0.464, labels: ["sundial", "umbrella"], box: [0.501, 0.5, 0.596, 0.595] },
@@ -51,7 +51,7 @@ async function loadYoloe(): Promise<Model> {
   const labels: { en: string[]; vi: string[] } = await res.json();
 
   ort.env.wasm.numThreads = await cpuThreads();
-  let provider: "webgpu" | "wasm" = (await navigator.gpu?.requestAdapter().catch(() => null)) ? "webgpu" : "wasm";
+  let gpu = !!(await navigator.gpu?.requestAdapter().catch(() => null));
   const canvas = new OffscreenCanvas(LIVE.size, LIVE.size);
   const g = canvas.getContext("2d", { willReadFrequently: true })!;
   const sessions = new Map<Variant, ort.InferenceSession>();
@@ -100,6 +100,19 @@ async function loadYoloe(): Promise<Model> {
     if (!isExpected(v.expected, n, scores, label, box)) throw new Error(`GPU tính sai (${label} ${scores[0].toFixed(3)})`);
   }
 
+  /** Thời gian chạy một lượt (ms), bỏ lượt đầu vì còn khởi động. */
+  async function speed(session: ort.InferenceSession, v: Variant) {
+    const blank = new OffscreenCanvas(v.size, v.size);
+    blank.getContext("2d");
+    let best = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const t0 = performance.now();
+      await run(session, v.size, blank);
+      if (i > 0) best = Math.min(best, performance.now() - t0);
+    }
+    return best;
+  }
+
   async function getSession(v: Variant) {
     const ready = sessions.get(v);
     if (ready) return ready;
@@ -109,18 +122,29 @@ async function loadYoloe(): Promise<Model> {
       reportProgress(`${v.note} (chỉ lần đầu)… ${mb(loaded)}/${mb(v.bytes)} MB`),
     );
     reportProgress("Đang khởi động mô hình…");
-    const create = () => ort.InferenceSession.create(model, { executionProviders: [provider] });
+    const create = (provider: "webgpu" | "wasm") => ort.InferenceSession.create(model, { executionProviders: [provider] });
+
     let session: ort.InferenceSession | undefined;
-    try {
-      session = await create();
-      if (provider === "webgpu") await selfTest(session, v);
-    } catch (e) {
-      if (provider === "wasm") throw e;
-      console.warn("WebGPU lỗi, chuyển sang CPU:", e);
-      provider = "wasm";
-      await session?.release().catch(() => {});
-      sessions.clear();
-      session = await create();
+    if (gpu) {
+      try {
+        session = await create("webgpu");
+        await selfTest(session, v);
+      } catch (e) {
+        console.warn("WebGPU lỗi, chuyển sang CPU:", e);
+        gpu = false;
+        await session?.release().catch(() => {});
+        session = undefined;
+      }
+    }
+    // Quét camera cần nhanh: GPU yếu nhiều khi thua CPU, nên đo cả hai rồi giữ cái nhanh hơn
+    if (!session) session = await create("wasm");
+    else if (v === LIVE) {
+      const cpu = await create("wasm");
+      const [g, c] = [await speed(session, v), await speed(cpu, v)];
+      console.info(`Mỗi khung: GPU ${g.toFixed(0)} ms, CPU ${c.toFixed(0)} ms`);
+      const slower = c < g ? session : cpu;
+      session = c < g ? cpu : session;
+      await slower.release().catch(() => {});
     }
     sessions.set(v, session);
     return session;

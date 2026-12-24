@@ -19,8 +19,8 @@ Camera chỉ hoạt động qua HTTPS hoặc `localhost`.
 
 | Việc | Mô hình | Tải lần đầu |
 |---|---|---|
-| Quét camera | YOLOE-26n, 448 px | 15 MB |
-| Ảnh tải lên | YOLOE-11s, 640 px | 46 MB |
+| Quét camera | YOLOE-26n, 448 px | 13 MB |
+| Ảnh tải lên | YOLOE-11s, 640 px | 43 MB |
 | Tùy chọn nhanh hơn, 80 loại | COCO-SSD (Google) | tải từ mạng |
 | Nút "Phân tích bằng AI" | OWL-ViT (Hugging Face) | khoảng 155 MB, tải từ mạng |
 
@@ -35,8 +35,13 @@ Mỗi mô hình chỉ được tải khi dùng tới.
 ## GPU và CPU
 
 Mô hình chạy bằng GPU (WebGPU) nếu có. Một số GPU điện thoại trả kết quả sai mà không báo lỗi, nên app chạy thử một hình mẫu
-trước (`src/lib/selftest.ts`), sai thì chuyển sang CPU. CPU chạy đa luồng nhờ hai header `Cross-Origin-*` trong `vercel.json`.
+trước (`src/lib/selftest.ts`), sai thì chuyển sang CPU. Khi quét camera, app đo cả hai rồi giữ cái nhanh hơn. CPU chạy đa luồng nhờ hai header `Cross-Origin-*` trong `vercel.json`.
 Mô hình được lưu trên máy người dùng theo tên file, nên xuất lại mô hình thì phải đổi tên file, sửa dung lượng `bytes` và cập nhật đáp án mẫu `expected` trong `src/workers/detector.worker.ts`.
+
+## Tốc độ mô hình
+
+YOLOE gốc chấm điểm 4.585 tên ở mọi vị trí trong ảnh, chiếm gần 90% thời gian. `tools/export_yoloe.py` chọn trước vài trăm
+vị trí đáng xét rồi mới chấm điểm, nên nhanh hơn 3-7 lần. Trên 18 ảnh thử, kết quả trùng hoàn toàn với mô hình gốc.
 
 ## Cấu trúc
 
