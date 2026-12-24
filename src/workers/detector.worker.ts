@@ -21,6 +21,7 @@ interface Model {
 // ---------- YOLOE (prompt-free) ----------
 interface Variant {
   file: string;
+  bytes: number; // dung lượng file, phải khớp chính xác
   size: number;
   note: string;
   expected: Expected;
@@ -28,12 +29,14 @@ interface Variant {
 // Lọc nhãn không phải đồ vật và lấy 300 kết quả tốt nhất nằm sẵn trong file .onnx, xem tools/export_yoloe.py.
 const LIVE: Variant = {
   file: "yoloe-26n-448.onnx",
+  bytes: 14_976_488,
   size: 448,
   note: "Đang tải mô hình quét",
   expected: { score: 0.736, labels: ["hot air balloon"], box: [0.5, 0.346, 0.592, 0.29] },
 };
 const STILL: Variant = {
   file: "yoloe-11s-640.onnx",
+  bytes: 46_294_579,
   size: 640,
   note: "Đang tải mô hình phân tích ảnh",
   expected: { score: 0.464, labels: ["sundial", "umbrella"], box: [0.501, 0.5, 0.596, 0.595] },
@@ -102,8 +105,8 @@ async function loadYoloe(): Promise<Model> {
     if (ready) return ready;
     reportProgress(`${v.note}…`);
     const mb = (n: number) => Math.round(n / 1e6);
-    const model = await downloadModel(base + v.file, (loaded, total) =>
-      reportProgress(`${v.note} (chỉ lần đầu)… ${mb(loaded)}${total ? "/" + mb(total) : ""} MB`),
+    const model = await downloadModel(base + v.file, v.bytes, (loaded) =>
+      reportProgress(`${v.note} (chỉ lần đầu)… ${mb(loaded)}/${mb(v.bytes)} MB`),
     );
     reportProgress("Đang khởi động mô hình…");
     const create = () => ort.InferenceSession.create(model, { executionProviders: [provider] });

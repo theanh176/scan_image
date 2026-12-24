@@ -36,7 +36,7 @@ Mỗi mô hình chỉ được tải khi dùng tới.
 
 Mô hình chạy bằng GPU (WebGPU) nếu có. Một số GPU điện thoại trả kết quả sai mà không báo lỗi, nên app chạy thử một hình mẫu
 trước (`src/lib/selftest.ts`), sai thì chuyển sang CPU. CPU chạy đa luồng nhờ hai header `Cross-Origin-*` trong `vercel.json`.
-Mô hình được lưu trên máy người dùng theo tên file, nên xuất lại mô hình thì phải đổi tên file và cập nhật đáp án mẫu `expected` trong `src/workers/detector.worker.ts`.
+Mô hình được lưu trên máy người dùng theo tên file, nên xuất lại mô hình thì phải đổi tên file, sửa dung lượng `bytes` và cập nhật đáp án mẫu `expected` trong `src/workers/detector.worker.ts`.
 
 ## Cấu trúc
 

@@ -78,15 +78,24 @@ describe("tải mô hình", () => {
           else c.close(); // lần 2: đứt sớm, lần 3: đủ
         },
       });
-      return new Response(body, { status: from ? 206 : 200, headers: { "content-length": String(100 - from) } });
+      return new Response(body, { status: from ? 206 : 200 });
     });
-    const out = await downloadWithResume("/m.onnx", () => {}, 30);
+    const out = await downloadWithResume("/m.onnx", 100, () => {}, 30);
     expect(out).toEqual(file);
     expect(ranges).toEqual([undefined, "bytes=30-", "bytes=60-"]);
   });
 
   it("file không tồn tại thì báo lỗi ngay", async () => {
     vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
-    await expect(downloadWithResume("/m.onnx", () => {})).rejects.toThrow("404");
+    await expect(downloadWithResume("/m.onnx", 100, () => {})).rejects.toThrow("404");
   });
+});
+
+it("dung lượng mô hình khai báo khớp với file thật", async () => {
+  const sources = import.meta.glob("../workers/detector.worker.ts", { query: "?raw", import: "default", eager: true });
+  const source = Object.values(sources)[0] as string;
+  const declared = [...source.matchAll(/file: "([^"]+)",\s*bytes: ([\d_]+)/g)];
+  expect(declared).toHaveLength(2);
+  const { statSync } = await vi.importActual<{ statSync(p: string): { size: number } }>("node:fs");
+  for (const [, file, bytes] of declared) expect(statSync(`public/models/${file}`).size).toBe(Number(bytes.replaceAll("_", "")));
 });

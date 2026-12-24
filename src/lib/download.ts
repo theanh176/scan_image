@@ -6,24 +6,25 @@ const MAX_FAILS = 6; // số lần hỏng liên tiếp mà không nhận thêm �
  * Tải file lớn, chịu được mạng chập chờn, rồi lưu trên máy cho lần sau.
  * Bản lưu nhận theo tên file, nên khi thay mô hình phải đổi tên file.
  */
-export async function downloadModel(url: string, onProgress: (loaded: number, total: number) => void): Promise<Uint8Array> {
+export async function downloadModel(url: string, size: number, onProgress: (loaded: number) => void): Promise<Uint8Array> {
   const cache = await caches.open(CACHE).catch(() => null); // chế độ ẩn danh có thể không cho lưu
   const hit = await cache?.match(url).catch(() => undefined);
   if (hit) return new Uint8Array(await hit.arrayBuffer());
 
-  const data = await downloadWithResume(url, onProgress);
+  const data = await downloadWithResume(url, size, onProgress);
   await cache?.put(url, new Response(data as Uint8Array<ArrayBuffer>)).catch(() => {}); // hết dung lượng thì thôi
   return data;
 }
 
+/** `size` phải biết trước: Vercel nén file khi gửi nên trình duyệt không đọc được dung lượng thật từ header. */
 export async function downloadWithResume(
   url: string,
-  onProgress: (loaded: number, total: number) => void,
+  size: number,
+  onProgress: (loaded: number) => void,
   stallMs = STALL_MS,
 ): Promise<Uint8Array> {
   let chunks: Uint8Array[] = [];
   let loaded = 0;
-  let total = 0;
   for (let fails = 0; ; ) {
     const before = loaded;
     const abort = new AbortController();
@@ -34,7 +35,6 @@ export async function downloadWithResume(
       if (res.status !== 206) {
         chunks = []; // máy chủ gửi lại từ đầu
         loaded = 0;
-        total = res.headers.has("content-encoding") ? 0 : Number(res.headers.get("content-length")) || 0;
       }
       const reader = res.body.getReader();
       for (;;) {
@@ -44,9 +44,9 @@ export async function downloadWithResume(
         if (done) break;
         chunks.push(value);
         loaded += value.length;
-        onProgress(loaded, total);
+        onProgress(loaded);
       }
-      if (total && loaded < total) throw new Error("kết nối bị ngắt");
+      if (loaded < size) throw new Error("kết nối bị ngắt");
       break;
     } catch (e) {
       if (e instanceof HttpError && e.status < 500) throw e;
