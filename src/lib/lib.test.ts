@@ -93,7 +93,7 @@ describe("tải mô hình", () => {
 });
 
 it("dung lượng mô hình khai báo khớp với file thật", async () => {
-  const sources = import.meta.glob("../workers/detector.worker.ts", { query: "?raw", import: "default", eager: true });
+  const sources = import.meta.glob("./yoloe.ts", { query: "?raw", import: "default", eager: true });
   const source = Object.values(sources)[0] as string;
   const declared = [...source.matchAll(/file: "([^"]+)",\s*bytes: ([\d_]+)/g)];
   expect(declared).toHaveLength(2);

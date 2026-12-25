@@ -128,8 +128,21 @@ g.output.extend([
     h.make_tensor_value_info("classes", T.INT32, [1, total]),
 ])
 model = onnxslim.slim(model)
+
+# Lưu trọng số ở dạng 16 bit để file nhẹ một nửa. ONNX Runtime đổi lại 32 bit lúc khởi động nên tốc độ chạy không đổi.
+casts = []
+for init in list(model.graph.initializer):
+    if init.data_type == T.FLOAT and np.prod(init.dims) >= 256:
+        half = nh.from_array(nh.to_array(init).astype(np.float16), init.name + "_half")
+        assert np.isfinite(nh.to_array(half)).all(), "trọng số vượt quá tầm của 16 bit"
+        model.graph.initializer.remove(init)
+        model.graph.initializer.append(half)
+        casts.append(N("Cast", [half.name], [init.name], to=T.FLOAT))
+nodes = casts + list(model.graph.node)
+del model.graph.node[:]
+model.graph.node.extend(nodes)
 onnx.checker.check_model(model)
-dst = out_dir / f"{name.replace('-seg-pf', '')}-{size}-fast.onnx"
+dst = out_dir / f"{name.replace('-seg-pf', '')}-{size}-fp16.onnx"
 onnx.save(model, dst)
 
 # Kiểm tra: ở những vị trí được chọn, điểm và tên phải trùng mô hình gốc
@@ -138,7 +151,7 @@ a = ort.InferenceSession(raw).run(["output0"], {"images": x})[0][0]
 boxes, sc, cl = ort.InferenceSession(str(dst)).run(["boxes", "scores", "classes"], {"images": x})
 for j in range(total):
     at = np.abs(a[:4] - boxes[0, :, j:j + 1]).sum(0).argmin()
-    assert abs(a[4 + kept, at].max() - sc[0, j]) < 1e-3 and abs(a[4 + cl[0, j], at] - sc[0, j]) < 1e-3, "lệch so với mô hình gốc"
+    assert abs(a[4 + kept, at].max() - sc[0, j]) < 0.02 and abs(a[4 + cl[0, j], at] - sc[0, j]) < 0.02, "lệch so với mô hình gốc"
 
 (out_dir / "yoloe-labels.json").write_text(json.dumps({"en": en, "vi": vi}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 print(dst, round(dst.stat().st_size / 1e6, 1), "MB OK")

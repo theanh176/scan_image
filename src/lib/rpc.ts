@@ -9,6 +9,7 @@ export class WorkerClient {
   private nextId = 0;
   private pending = new Map<number, { resolve: (v: never) => void; reject: (e: Error) => void }>();
   private create: () => Worker;
+  private stopping = false;
   onProgress: (text: string) => void = () => {};
 
   constructor(create: () => Worker) {
@@ -24,7 +25,19 @@ export class WorkerClient {
     });
   }
 
+  /** Đóng worker để trả bộ nhớ, sau khi các lời gọi đang chờ xong. Lần gọi sau sẽ tạo worker mới. */
+  stop(): void {
+    if (this.pending.size) {
+      this.stopping = true;
+      return;
+    }
+    this.stopping = false;
+    this.worker?.terminate();
+    this.worker = null;
+  }
+
   private start(): Worker {
+    this.stopping = false;
     const worker = this.create();
     worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
       if ("progress" in data) return this.onProgress(data.progress);
@@ -32,6 +45,7 @@ export class WorkerClient {
       this.pending.delete(data.id);
       if (data.ok) p?.resolve(data.result as never);
       else p?.reject(new Error(data.error));
+      if (this.stopping) this.stop();
     };
     worker.onerror = (e) => {
       // Worker hỏng hẳn: báo lỗi mọi lời gọi đang chờ, lần gọi sau tạo worker mới

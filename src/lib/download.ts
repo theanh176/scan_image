@@ -1,12 +1,12 @@
 const CACHE = "models-v1";
-const STALL_MS = 5000; // quá lâu không nhận thêm dữ liệu thì bỏ kết nối, nối lại từ chỗ dở
+const STALL_MS = 3000; // quá lâu không nhận thêm dữ liệu thì bỏ kết nối, nối lại từ chỗ dở
 const MAX_FAILS = 6; // số lần hỏng liên tiếp mà không nhận thêm được byte nào
 
 /**
  * Tải file lớn, chịu được mạng chập chờn, rồi lưu trên máy cho lần sau.
- * Bản lưu nhận theo tên file, nên khi thay mô hình phải đổi tên file.
+ * Bản lưu nhận theo tên file, nên khi thay nội dung phải đổi tên file.
  */
-export async function downloadModel(url: string, size: number, onProgress: (loaded: number) => void): Promise<Uint8Array> {
+export async function downloadCached(url: string, size: number, onProgress: (loaded: number) => void): Promise<Uint8Array> {
   const cache = await caches.open(CACHE).catch(() => null); // chế độ ẩn danh có thể không cho lưu
   const hit = await cache?.match(url).catch(() => undefined);
   if (hit) return new Uint8Array(await hit.arrayBuffer());
@@ -14,6 +14,13 @@ export async function downloadModel(url: string, size: number, onProgress: (load
   const data = await downloadWithResume(url, size, onProgress);
   await cache?.put(url, new Response(data as Uint8Array<ArrayBuffer>)).catch(() => {}); // hết dung lượng thì thôi
   return data;
+}
+
+/** Xóa bản lưu của những file không còn dùng, để mô hình cũ không chiếm bộ nhớ của máy. */
+export async function pruneCache(keep: string[]): Promise<void> {
+  const cache = await caches.open(CACHE).catch(() => null);
+  const urls = new Set(keep.map((u) => new URL(u, self.location.href).href));
+  for (const req of (await cache?.keys()) ?? []) if (!urls.has(req.url)) await cache!.delete(req);
 }
 
 /** `size` phải biết trước: Vercel nén file khi gửi nên trình duyệt không đọc được dung lượng thật từ header. */
@@ -28,7 +35,8 @@ export async function downloadWithResume(
   for (let fails = 0; ; ) {
     const before = loaded;
     const abort = new AbortController();
-    let timer = setTimeout(() => abort.abort(), stallMs * 2);
+    const patience = stallMs * (1 + fails); // mạng chậm thật thì lần sau chờ lâu hơn
+    let timer = setTimeout(() => abort.abort(), patience * 2);
     try {
       const res = await fetch(url, { signal: abort.signal, headers: loaded ? { Range: `bytes=${loaded}-` } : {} });
       if (!res.ok || !res.body) throw new HttpError(res.status);
@@ -39,7 +47,7 @@ export async function downloadWithResume(
       const reader = res.body.getReader();
       for (;;) {
         clearTimeout(timer);
-        timer = setTimeout(() => abort.abort(), stallMs);
+        timer = setTimeout(() => abort.abort(), patience);
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value);

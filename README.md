@@ -19,12 +19,13 @@ Camera chỉ hoạt động qua HTTPS hoặc `localhost`.
 
 | Việc | Mô hình | Tải lần đầu |
 |---|---|---|
-| Quét camera | YOLOE-26n, 448 px | 13 MB |
-| Ảnh tải lên | YOLOE-11s, 640 px | 43 MB |
+| Quét camera | YOLOE-26n, 448 px | 7 MB |
+| Ảnh tải lên | YOLOE-11s, 640 px | 22 MB |
 | Tùy chọn nhanh hơn, 80 loại | COCO-SSD (Google) | tải từ mạng |
 | Nút "Phân tích bằng AI" | OWL-ViT (Hugging Face) | khoảng 155 MB, tải từ mạng |
 
-Ngoài mô hình, trình duyệt còn tải bộ chạy ONNX Runtime (29 MB, nén còn khoảng 7 MB).
+Ngoài mô hình, trình duyệt còn tải bộ chạy ONNX Runtime cho CPU (nén còn 4 MB). Bản cho GPU (7 MB) tải ngầm sau, nếu máy có GPU.
+Lần đầu mở trang cần tải khoảng 11 MB, các lần sau lấy từ bộ nhớ của máy.
 Mỗi mô hình chỉ được tải khi dùng tới.
 
 ## Quyền và riêng tư
@@ -34,9 +35,11 @@ Mỗi mô hình chỉ được tải khi dùng tới.
 
 ## GPU và CPU
 
-Mô hình chạy bằng GPU (WebGPU) nếu có. Một số GPU điện thoại trả kết quả sai mà không báo lỗi, nên app chạy thử một hình mẫu
-trước (`src/lib/selftest.ts`), sai thì chuyển sang CPU. Khi quét camera, app đo cả hai rồi giữ cái nhanh hơn. CPU chạy đa luồng nhờ hai header `Cross-Origin-*` trong `vercel.json`.
-Mô hình được lưu trên máy người dùng theo tên file, nên xuất lại mô hình thì phải đổi tên file, sửa dung lượng `bytes` và cập nhật đáp án mẫu `expected` trong `src/workers/detector.worker.ts`.
+Khởi động GPU (WebGPU) mất vài giây, nên app chạy CPU trước để quét được ngay, rồi thử GPU ngầm lúc rảnh (`src/lib/models.ts`).
+GPU nhanh hơn thì chuyển việc quét camera sang GPU, kết quả thử được nhớ cho lần sau. Ảnh tải lên luôn chạy CPU.
+Một số GPU điện thoại trả kết quả sai mà không báo lỗi, nên phải nhận đúng một hình mẫu (`src/lib/selftest.ts`) mới được dùng.
+CPU chạy đa luồng nhờ hai header `Cross-Origin-*` trong `vercel.json`.
+Mô hình được lưu trên máy người dùng theo tên file, nên xuất lại mô hình thì phải đổi tên file, sửa dung lượng `bytes` và cập nhật đáp án mẫu `expected` trong `src/lib/yoloe.ts`, và đổi `FASTER_KEY` trong `src/lib/models.ts`.
 
 ## Tốc độ mô hình
 
