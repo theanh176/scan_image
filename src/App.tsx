@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { InstallBanner } from "./components/InstallBanner";
 import { LabelsDialog } from "./components/LabelsDialog";
 import { Results } from "./components/Results";
 import { SettingsMenu } from "./components/SettingsMenu";
@@ -210,6 +211,7 @@ export function App() {
         <h1>📷 Quét & nhận diện đồ vật</h1>
         <span id="status" role="status">{status}</span>
       </header>
+      <InstallBanner />
 
       <main>
         <section className="viewer">

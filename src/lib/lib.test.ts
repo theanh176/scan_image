@@ -1,3 +1,4 @@
+import { isHidden, isIosBrowser } from "./install";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Detection } from "../types";
 import { toCsv } from "./csv";
@@ -98,4 +99,17 @@ it("dung lượng mô hình khai báo khớp với file thật", async () => {
   expect(declared).toHaveLength(2);
   const { statSync } = await vi.importActual<{ statSync(p: string): { size: number } }>("node:fs");
   for (const [, file, bytes] of declared) expect(statSync(`public/models/${file}`).size).toBe(Number(bytes.replaceAll("_", "")));
+});
+
+it("gợi ý cài app: chỉ hướng dẫn trên iPhone/iPad mở bằng trình duyệt thật", () => {
+  const safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15";
+  expect(isIosBrowser(safari, 5)).toBe(true);
+  expect(isIosBrowser(safari + " Zalo iOS/500", 5)).toBe(false);
+  expect(isIosBrowser(mac, 5)).toBe(true); // iPad
+  expect(isIosBrowser(mac, 0)).toBe(false);
+  const day = 24 * 3600 * 1000;
+  expect(isHidden(null, day)).toBe(false);
+  expect(isHidden("0", 29 * day)).toBe(true);
+  expect(isHidden("0", 31 * day)).toBe(false);
 });

@@ -51,6 +51,8 @@ vị trí đáng xét rồi mới chấm điểm, nên nhanh hơn 3-7 lần. Tr�
 - `src/lib/`: đếm, báo cáo, CSV, vẽ khung
 - `src/workers/`: chạy mô hình ở luồng riêng để giao diện không bị khựng
 - `public/models/`: mô hình YOLOE và nhãn Việt/Anh
+- `public/og.png`: ảnh hiện khi gửi link, vẽ từ `tools/og.html`. Đổi tên miền thì sửa các địa chỉ trong `index.html`
+- `public/manifest.webmanifest`, `src/lib/install.ts`: cài trang như app
 - `tools/`: xuất lại mô hình, sửa tên tiếng Việt trong `labels_vi.txt` rồi chạy `python tools/labels.py` (cần Python)
 
 ## Giấy phép
